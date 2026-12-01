@@ -75,3 +75,7 @@ Deploy with the game closed, then read `Maine\Binaries\Win64\RecycleNative.log`:
 5. **Duplicates:** a refund must not arrive both in the inventory or hands and on the ground.
 
 Uninstall with `deploy.ps1 -Remove -Apply`; it archives the log to `.tmp\logs\` first.
+
+## Known cleanup (later)
+
+`.structure-review-pending` (the structure-review gate's marker) was accidentally committed into history at 907632d by the pre-push hook and is still tracked. It is harmless. Cleanup for later, when the owner approves it: `git rm --cached` it and add it to `.gitignore`. History is intentionally not rewritten.
