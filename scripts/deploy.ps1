@@ -5,7 +5,7 @@
   Dry run by default: prints what it would do. Pass -Apply to change files.
   Install copies out\RecycleNative.dll -> Win64\dwmapi.dll and out\RecycleNative.pdb -> Win64\,
   verifies SHA256, and writes Win64\RecycleNative.installed (the DLL hash) as the ownership marker.
-  Remove deletes those files and the log, but only when the marker exists and dwmapi.dll still
+  Remove archives the log to <mod root>.tmpogs, then deletes those files and the log, but only when the marker exists and dwmapi.dll still
   matches it; a dwmapi.dll that is not ours is never touched or overwritten.
   UE4SS's parked dwmapi.dll.off is never touched.
   Refuses while Maine-Win64-Shipping is running. Ends with OK (exit 0) or FAILED (exit N).
@@ -53,6 +53,13 @@ try {
         if (-not (Test-Path $proxy) -and -not (Test-Path $marker)) { Write-Host 'not installed; nothing to do' }
         elseif (-not $ours) { throw "dwmapi.dll is not ours (no marker or hash differs); left untouched: $proxy" }
         else {
+            if (Test-Path $log) {
+                $archive = Join-Path $root ('.tmp\logs\RecycleNative-{0:yyyyMMdd-HHmmss}.log' -f (Get-Date))
+                Invoke-Change "archive $log -> $archive" {
+                    New-Item -ItemType Directory -Force (Split-Path $archive) | Out-Null
+                    Copy-Item $log $archive
+                }
+            }
             foreach ($f in $proxy, $pdb, $marker, $log) {
                 if (Test-Path $f) { Invoke-Change "delete $f" { Remove-Item -Force $f } }
             }

@@ -17,7 +17,7 @@ Only the server's deconstruct and cancel handlers turn this on. A host-only inst
 plain clients, and on a client the DLL never acts. Every other drop (destroyed by damage, for
 example) stays vanilla.
 
-Status: **prototype, built but never loaded in the game.** The signatures are for Grounded build
+Status: **prototype, live-tested on build-host 2026-11-30** (host, solo, world copy): ordinary refunds reached inventory, stems/planks reached hands, hands-full fell back to vanilla ground drop; untested: multiplayer with a plain client, client-only install, full-inventory ordinary overflow. The signatures are for Grounded build
 18247588 (UE 4.27.2-196638). If any signature fails to match after a game update, the DLL installs
 no hooks and logs why.
 
@@ -57,30 +57,21 @@ The build runs at BelowNormal priority with 2 parallel jobs. It produces `out\Re
 
 The script never overwrites or deletes a `dwmapi.dll` it did not install, and never touches `dwmapi.dll.off`.
 
-## First live test: what to check
+## Verifying an install
 
-Use the world copy (Oak Hill, 50 days), solo host, with the game closed for the deploy. Then read
-`Maine\Binaries\Win64\RecycleNative.log`:
+Deploy with the game closed, then read `Maine\Binaries\Win64\RecycleNative.log`:
 
 1. **The DLL loaded:** the first line is `DllMain attached: RecycleNative (dwmapi proxy)`, written at load time before the 5 s wait. After that come `MH_Initialize: MH_OK`, six `scan[...]: unique match`
    lines, three `hook ...: MH_OK` lines and `enable all: MH_OK`. If no log file exists at all, the
    proxy did not load. If the attached line is there but the rest is not, the DLL loaded and hook setup failed.
-2. **Recycle an ordinary piece** (furniture or a non-plank build). The log should show
-   `Deconstruct: ... character=1` followed by `DropItem: ... mode1 bDropToInventory` lines.
-   In the game, the refund should appear in the inventory with **nothing on the ground**.
+2. **Ordinary piece recycled:** `Deconstruct: ... character=1` followed by `DropItem: ... mode1 bDropToInventory` lines.
    - Refund on the ground instead: the vanilla flag route does not reach the player's inventory
-     (`InstigatedBy+0xC8` is not the player's containers). Mode 1 then has to move to
-     TryPickupItem as well.
+     (`InstigatedBy+0xC8` is not the player's containers).
    - `character=0`: the second argument of Deconstruct is not the player character. Nothing is
      redirected; everything drops as normal.
-3. **Recycle a plank or stem construction with empty hands.** Look for
-   `mode2 TryPickupItem accepted`: the items should be in the hands, with no copy on the ground.
-   With hands already full of another type, the log should show `refused -> vanilla ground drop`
-   and the items should land on the ground.
-4. **Cancel a blueprint** that has materials in it. The log should show `CancelBuild:` and the same
-   DropItem lines.
-5. **Watch for duplicates.** No refund should arrive both in the inventory or hands and on the
-   ground. Count one stack before and after.
-6. Uninstall with `deploy.ps1 -Remove -Apply` once the game is closed again.
+3. **Plank or stem construction recycled:** `mode2 TryPickupItem accepted` means the items went to the hands.
+   With hands full of another type the log shows `refused -> vanilla ground drop`.
+4. **Blueprint cancelled:** `CancelBuild:` and the same DropItem lines.
+5. **Duplicates:** a refund must not arrive both in the inventory or hands and on the ground.
 
-Multiplayer (a plain client recycling on a modded host) is not tested yet.
+Uninstall with `deploy.ps1 -Remove -Apply`; it archives the log to `.tmp\logs\` first.
