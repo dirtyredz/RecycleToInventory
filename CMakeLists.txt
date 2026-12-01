@@ -12,10 +12,10 @@ FetchContent_Declare(minhook
 set(MINHOOK_BUILD_SHARED_LIB OFF CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(minhook)
 
-# Installed in the game as Win64\version.dll (see src/VersionProxy.cpp).
+# Installed in the game as Win64\dwmapi.dll (see src/DwmapiProxy.cpp).
 add_library(RecycleNative SHARED
     src/DllMain.cpp
-    src/VersionProxy.cpp
+    src/DwmapiProxy.cpp
     src/Pattern.cpp
     src/Scan.cpp
     src/Hooks.cpp)

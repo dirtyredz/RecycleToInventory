@@ -21,7 +21,7 @@ DWORD WINAPI Worker(LPVOID) {
 BOOL APIENTRY DllMain(HMODULE mod, DWORD reason, LPVOID) {
     if (reason == DLL_PROCESS_ATTACH) {
         DisableThreadLibraryCalls(mod);
-        rn::Log("attached: dll base %p, exe base %p", static_cast<void*>(mod),
+        rn::Log("DllMain attached: RecycleNative (dwmapi proxy), dll base %p, exe base %p; hooks in 5 s", static_cast<void*>(mod),
                 static_cast<void*>(GetModuleHandleW(nullptr)));
         HANDLE h = CreateThread(nullptr, 0, Worker, nullptr, 0, nullptr);
         if (h) CloseHandle(h);

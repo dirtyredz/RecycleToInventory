@@ -1,12 +1,13 @@
 <#
 .SYNOPSIS
-  Installs (or removes) RecycleNative as Grounded's Win64\version.dll proxy.
+  Installs (or removes) RecycleNative as Grounded's Win64\dwmapi.dll proxy.
 .DESCRIPTION
   Dry run by default: prints what it would do. Pass -Apply to change files.
-  Install copies out\RecycleNative.dll -> Win64\version.dll and out\RecycleNative.pdb -> Win64\,
+  Install copies out\RecycleNative.dll -> Win64\dwmapi.dll and out\RecycleNative.pdb -> Win64\,
   verifies SHA256, and writes Win64\RecycleNative.installed (the DLL hash) as the ownership marker.
-  Remove deletes those files and the log, but only when the marker exists and version.dll still
-  matches it; a version.dll that is not ours is never touched or overwritten.
+  Remove deletes those files and the log, but only when the marker exists and dwmapi.dll still
+  matches it; a dwmapi.dll that is not ours is never touched or overwritten.
+  UE4SS's parked dwmapi.dll.off is never touched.
   Refuses while Maine-Win64-Shipping is running. Ends with OK (exit 0) or FAILED (exit N).
 .PARAMETER GameDir
   Grounded install folder (the one containing Maine\).
@@ -28,7 +29,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $root   = Split-Path -Parent $PSScriptRoot
 $win64  = Join-Path $GameDir 'Maine\Binaries\Win64'
-$proxy  = Join-Path $win64 'version.dll'
+$proxy  = Join-Path $win64 'dwmapi.dll'
 $pdb    = Join-Path $win64 'RecycleNative.pdb'
 $marker = Join-Path $win64 'RecycleNative.installed'
 $log    = Join-Path $win64 'RecycleNative.log'
@@ -50,7 +51,7 @@ try {
 
     if ($Remove) {
         if (-not (Test-Path $proxy) -and -not (Test-Path $marker)) { Write-Host 'not installed; nothing to do' }
-        elseif (-not $ours) { throw "version.dll is not ours (no marker or hash differs); left untouched: $proxy" }
+        elseif (-not $ours) { throw "dwmapi.dll is not ours (no marker or hash differs); left untouched: $proxy" }
         else {
             foreach ($f in $proxy, $pdb, $marker, $log) {
                 if (Test-Path $f) { Invoke-Change "delete $f" { Remove-Item -Force $f } }
@@ -60,7 +61,7 @@ try {
         $dll = Join-Path $root 'out\RecycleNative.dll'
         $srcPdb = Join-Path $root 'out\RecycleNative.pdb'
         if (-not (Test-Path $dll)) { throw "missing $dll (run scripts\build.ps1)" }
-        if ((Test-Path $proxy) -and -not $ours) { throw "a foreign version.dll exists; refusing to overwrite: $proxy" }
+        if ((Test-Path $proxy) -and -not $ours) { throw "a foreign dwmapi.dll exists; refusing to overwrite: $proxy" }
         $h = Get-Sha256 $dll
         Invoke-Change "copy $dll -> $proxy" { Copy-Item $dll $proxy -Force }
         if (Test-Path $srcPdb) { Invoke-Change "copy $srcPdb -> $pdb" { Copy-Item $srcPdb $pdb -Force } }

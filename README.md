@@ -24,7 +24,7 @@ no hooks and logs why.
 ## Layout
 
 - `src/DllMain.cpp`: logs the attach, then a worker thread waits 5 s, runs `MH_Initialize` and calls `InstallHooks`.
-- `src/VersionProxy.cpp`: forwards every `version.dll` export to `C:\Windows\System32\version.dll`. This is the loader.
+- `src/DwmapiProxy.cpp`: forwards every `dwmapi.dll` export (44 named + 74 ordinal-only) to `C:\Windows\System32\dwmapi.dll`. This is the loader. Generated from `dumpbin /exports`.
 - `src/Hooks.{hpp,cpp}`: the recycle hooks (Deconstruct and CancelBuild remember the player; DropItem routes the refund).
 - `src/Signatures.hpp`: the AOB table with the expected RVAs, and the ABuilding field offsets.
 - `src/Pattern.{hpp,cpp}`: pattern parsing and matching (pure; shared with aobcheck).
@@ -32,12 +32,14 @@ no hooks and logs why.
 - `src/Log.hpp`: appends to `Maine\Binaries\Win64\RecycleNative.log`.
 - `tools/aobcheck.cpp`: offline check that every signature is unique in an exe file and sits at its expected RVA.
 
-## Loader: why version.dll
+## Loader: why dwmapi.dll
 
-`Maine-Win64-Shipping.exe` imports `VERSION.dll` statically, and `version.dll` is not in
-`KnownDLLs`. Windows therefore loads `Win64\version.dll` first, at every launch, with nothing to
-configure (zero-touch). Other candidates: `dwmapi.dll` belongs to UE4SS (currently `dwmapi.dll.off`)
-and is avoided so the two can coexist; `WINMM.dll` would also work but exports far more functions.
+The game exe imports `dwmapi.dll` statically, and UE4SS already proves that Windows loads
+`Win64\dwmapi.dll` from the exe's folder at every launch. Nothing needs configuring (zero-touch).
+It takes the same slot as UE4SS: UE4SS's own copy stays parked as `dwmapi.dll.off`, and the two
+cannot both be enabled. `version.dll` was tried first. The exe imports it and it is not in
+`KnownDLLs`, but in the live test the game loaded `System32\VERSION.dll` instead of ours, cause
+unknown.
 
 ## Build
 
@@ -50,19 +52,19 @@ The build runs at BelowNormal priority with 2 parallel jobs. It produces `out\Re
 ## Deploy (dry run unless -Apply; refuses while Grounded runs)
 
     powershell -File scripts\deploy.ps1                  # dry run of the install
-    powershell -File scripts\deploy.ps1 -Apply           # install: Win64\version.dll + RecycleNative.pdb + RecycleNative.installed marker
-    powershell -File scripts\deploy.ps1 -Remove -Apply   # uninstall (only if the marker matches version.dll)
+    powershell -File scripts\deploy.ps1 -Apply           # install: Win64\dwmapi.dll + RecycleNative.pdb + RecycleNative.installed marker
+    powershell -File scripts\deploy.ps1 -Remove -Apply   # uninstall (only if the marker matches dwmapi.dll)
 
-The script never overwrites or deletes a `version.dll` it did not install.
+The script never overwrites or deletes a `dwmapi.dll` it did not install, and never touches `dwmapi.dll.off`.
 
 ## First live test: what to check
 
 Use the world copy (Oak Hill, 50 days), solo host, with the game closed for the deploy. Then read
 `Maine\Binaries\Win64\RecycleNative.log`:
 
-1. **The DLL loaded:** an `attached:` line, `MH_Initialize: MH_OK`, six `scan[...]: unique match`
+1. **The DLL loaded:** the first line is `DllMain attached: RecycleNative (dwmapi proxy)`, written at load time before the 5 s wait. After that come `MH_Initialize: MH_OK`, six `scan[...]: unique match`
    lines, three `hook ...: MH_OK` lines and `enable all: MH_OK`. If no log file exists at all, the
-   proxy did not load.
+   proxy did not load. If the attached line is there but the rest is not, the DLL loaded and hook setup failed.
 2. **Recycle an ordinary piece** (furniture or a non-plank build). The log should show
    `Deconstruct: ... character=1` followed by `DropItem: ... mode1 bDropToInventory` lines.
    In the game, the refund should appear in the inventory with **nothing on the ground**.
