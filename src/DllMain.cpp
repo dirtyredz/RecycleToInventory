@@ -28,9 +28,3 @@ BOOL APIENTRY DllMain(HMODULE mod, DWORD reason, LPVOID) {
     }
     return TRUE;
 }
-
-// Entry point for package.loadlib(path, "luaopen_recyclenative") from UE4SS Lua.
-extern "C" __declspec(dllexport) int luaopen_recyclenative(void* /*L*/) {
-    rn::Log("luaopen called");
-    return 0;
-}

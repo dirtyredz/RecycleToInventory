@@ -1,57 +1,73 @@
 <#
 .SYNOPSIS
-  Installs (or removes) the RecycleNativeLoader mod and RecycleNative.dll into a Grounded UE4SS install.
+  Installs (or removes) RecycleNative as Grounded's Win64\version.dll proxy.
 .DESCRIPTION
-  Copies out\RecycleNative.dll (+ .pdb) and dist\RecycleNativeLoader\* into
-  <GameDir>\Maine\Binaries\Win64\ue4ss\Mods\RecycleNativeLoader\, verifying SHA256 after each copy.
-  Refuses to run while Maine-Win64-Shipping is running. Ends with OK (exit 0) or FAILED (exit N).
+  Dry run by default: prints what it would do. Pass -Apply to change files.
+  Install copies out\RecycleNative.dll -> Win64\version.dll and out\RecycleNative.pdb -> Win64\,
+  verifies SHA256, and writes Win64\RecycleNative.installed (the DLL hash) as the ownership marker.
+  Remove deletes those files and the log, but only when the marker exists and version.dll still
+  matches it; a version.dll that is not ours is never touched or overwritten.
+  Refuses while Maine-Win64-Shipping is running. Ends with OK (exit 0) or FAILED (exit N).
 .PARAMETER GameDir
   Grounded install folder (the one containing Maine\).
 .PARAMETER Remove
-  Delete the installed mod folder instead.
+  Uninstall instead of install.
+.PARAMETER Apply
+  Make the changes. Without it the script is a dry run.
 .PARAMETER DryRun
-  Print what would happen; change nothing.
+  Force a dry run even with -Apply.
 #>
 [CmdletBinding()]
 param(
     [string]$GameDir = 'C:\Program Files (x86)\Steam\steamapps\common\Grounded',
     [switch]$Remove,
+    [switch]$Apply,
     [switch]$DryRun
 )
 
 $ErrorActionPreference = 'Stop'
 $root   = Split-Path -Parent $PSScriptRoot
-$target = Join-Path $GameDir 'Maine\Binaries\Win64\ue4ss\Mods\RecycleNativeLoader'
+$win64  = Join-Path $GameDir 'Maine\Binaries\Win64'
+$proxy  = Join-Path $win64 'version.dll'
+$pdb    = Join-Path $win64 'RecycleNative.pdb'
+$marker = Join-Path $win64 'RecycleNative.installed'
+$log    = Join-Path $win64 'RecycleNative.log'
+$dry    = $DryRun -or -not $Apply
 
-function Copy-Verified([string]$Src, [string]$Dst) {
-    Write-Host "copy $Src -> $Dst"
-    if ($DryRun) { return }
-    New-Item -ItemType Directory -Force (Split-Path $Dst) | Out-Null
-    Copy-Item $Src $Dst -Force
-    if ((Get-FileHash $Src -Algorithm SHA256).Hash -ne (Get-FileHash $Dst -Algorithm SHA256).Hash) {
-        throw "hash mismatch after copying $Dst"
-    }
+function Get-Sha256([string]$Path) { (Get-FileHash $Path -Algorithm SHA256).Hash }
+
+function Invoke-Change([string]$Text, [scriptblock]$Action) {
+    Write-Host ($(if ($dry) { "[dry-run] " } else { "" }) + $Text)
+    if (-not $dry) { & $Action }
 }
 
 try {
-    if (-not (Test-Path (Join-Path $GameDir 'Maine\Binaries\Win64'))) { throw "not a Grounded install: $GameDir" }
+    if (-not (Test-Path $win64)) { throw "not a Grounded install: $GameDir" }
     if (Get-Process -Name 'Maine-Win64-Shipping' -ErrorAction SilentlyContinue) {
         throw 'Maine-Win64-Shipping is running; close the game first'
     }
+    $ours = (Test-Path $marker) -and (Test-Path $proxy) -and ((Get-Content $marker -Raw).Trim() -eq (Get-Sha256 $proxy))
 
     if ($Remove) {
-        Write-Host "remove $target"
-        if (-not $DryRun -and (Test-Path $target)) { Remove-Item -Recurse -Force $target }
+        if (-not (Test-Path $proxy) -and -not (Test-Path $marker)) { Write-Host 'not installed; nothing to do' }
+        elseif (-not $ours) { throw "version.dll is not ours (no marker or hash differs); left untouched: $proxy" }
+        else {
+            foreach ($f in $proxy, $pdb, $marker, $log) {
+                if (Test-Path $f) { Invoke-Change "delete $f" { Remove-Item -Force $f } }
+            }
+        }
     } else {
         $dll = Join-Path $root 'out\RecycleNative.dll'
-        $pdb = Join-Path $root 'out\RecycleNative.pdb'
+        $srcPdb = Join-Path $root 'out\RecycleNative.pdb'
         if (-not (Test-Path $dll)) { throw "missing $dll (run scripts\build.ps1)" }
-        Copy-Verified $dll (Join-Path $target 'RecycleNative.dll')
-        if (Test-Path $pdb) { Copy-Verified $pdb (Join-Path $target 'RecycleNative.pdb') }
-        Copy-Verified (Join-Path $root 'dist\RecycleNativeLoader\Scripts\main.lua') (Join-Path $target 'Scripts\main.lua')
-        Copy-Verified (Join-Path $root 'dist\RecycleNativeLoader\enabled.txt') (Join-Path $target 'enabled.txt')
+        if ((Test-Path $proxy) -and -not $ours) { throw "a foreign version.dll exists; refusing to overwrite: $proxy" }
+        $h = Get-Sha256 $dll
+        Invoke-Change "copy $dll -> $proxy" { Copy-Item $dll $proxy -Force }
+        if (Test-Path $srcPdb) { Invoke-Change "copy $srcPdb -> $pdb" { Copy-Item $srcPdb $pdb -Force } }
+        Invoke-Change "write marker $marker ($h)" { Set-Content -Path $marker -Value $h -Encoding ascii }
+        if (-not $dry -and (Get-Sha256 $proxy) -ne $h) { throw "hash mismatch after copying $proxy" }
     }
-    Write-Host 'OK (exit 0)'
+    Write-Host $(if ($dry) { 'OK (exit 0) - dry run, nothing changed; pass -Apply to make the change' } else { 'OK (exit 0)' })
     exit 0
 } catch {
     Write-Host "ERROR: $_"
